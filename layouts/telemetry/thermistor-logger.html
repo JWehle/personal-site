@@ -1,0 +1,583 @@
+{{ define "main" }}
+<article class="post-single">
+  <header class="post-header">
+    {{ partial "breadcrumbs.html" . }}
+    <h1 class="post-title entry-hint-parent">{{ .Title }}</h1>
+    {{ if .Description }}
+    <div class="post-description">{{ .Description }}</div>
+    {{ end }}
+  </header>
+
+  <div class="post-content">
+    <div id="telemetry-controls" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;justify-content:space-between;margin-bottom:1.25rem;">
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;" id="range-buttons">
+        <button type="button" data-hours="6" class="telemetry-btn active" aria-pressed="true">6h</button>
+        <button type="button" data-hours="24" class="telemetry-btn" aria-pressed="false">24h</button>
+        <button type="button" data-hours="168" class="telemetry-btn" aria-pressed="false">7d</button>
+        <button type="button" data-hours="720" class="telemetry-btn" aria-pressed="false">30d</button>
+        <button type="button" data-hours="8760" class="telemetry-btn" aria-pressed="false">1y</button>
+      </div>
+      <div style="display:flex;gap:0.75rem;align-items:center;font-size:0.9rem;">
+        <button type="button" id="unit-toggle" class="telemetry-btn" aria-label="Switch to Fahrenheit">Show °F</button>
+        <span id="telemetry-status" role="status" aria-live="polite" aria-atomic="true">Loading...</span>
+      </div>
+    </div>
+
+    <div id="telemetry-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:0.85rem;margin-bottom:1rem;">
+      <div class="telemetry-card">
+        <div class="telemetry-label">Battery</div>
+        <div class="telemetry-value" id="latest-batt">--</div>
+        <div class="telemetry-note" id="latest-batt-pct">&nbsp;</div>
+      </div>
+      <div class="telemetry-card">
+        <div class="telemetry-label">Board Temp</div>
+        <div class="telemetry-value" id="latest-sht-temp">--</div>
+        <div class="telemetry-note">SHT40</div>
+      </div>
+      <div class="telemetry-card">
+        <div class="telemetry-label">Relative Humidity</div>
+        <div class="telemetry-value" id="latest-sht-rh">--</div>
+        <div class="telemetry-note">SHT40</div>
+      </div>
+      <div class="telemetry-card">
+        <div class="telemetry-label">Wi-Fi RSSI</div>
+        <div class="telemetry-value" id="latest-rssi">--</div>
+        <div class="telemetry-note">at last upload</div>
+      </div>
+      <div class="telemetry-card">
+        <div class="telemetry-label">Last Reading</div>
+        <div class="telemetry-value telemetry-sub" id="latest-time">--</div>
+        <div class="telemetry-note" id="latest-age">&nbsp;</div>
+      </div>
+    </div>
+
+    <div class="telemetry-chart-box" style="margin-bottom:1.5rem;">
+      <h3>Latest Channel Readings</h3>
+      <div id="channel-grid" class="channel-grid" role="list" aria-label="Latest temperature of each thermistor channel"></div>
+    </div>
+
+    <div class="telemetry-chart-box">
+      <h3>Thermistor Channels</h3>
+      <p class="telemetry-hint">Channels with no probe are left out. Click a legend entry to hide or show that channel. T9–T16 use dashed lines.</p>
+      <canvas id="channelChart" height="150" role="img" aria-label="Temperature of each connected thermistor channel over the selected time range" aria-describedby="channel-chart-summary"></canvas>
+      <p class="telemetry-visually-hidden" id="channel-chart-summary">Waiting for thermistor readings.</p>
+    </div>
+
+    <div class="telemetry-chart-box" style="margin-top:1.5rem;">
+      <h3>Battery and Board Sensor</h3>
+      <div class="telemetry-panel-title">Battery voltage (V)</div>
+      <canvas id="battChart" height="60" role="img" aria-label="Battery voltage over the selected time range" aria-describedby="batt-chart-summary"></canvas>
+      <p class="telemetry-visually-hidden" id="batt-chart-summary">Waiting for battery readings.</p>
+      <div class="telemetry-panel-title" id="sht-temp-title">SHT40 temperature (°C)</div>
+      <canvas id="shtTempChart" height="60" role="img" aria-label="SHT40 board temperature over the selected time range" aria-describedby="sht-temp-chart-summary"></canvas>
+      <p class="telemetry-visually-hidden" id="sht-temp-chart-summary">Waiting for SHT40 temperature readings.</p>
+      <div class="telemetry-panel-title">SHT40 relative humidity (% RH)</div>
+      <canvas id="shtRhChart" height="60" role="img" aria-label="SHT40 relative humidity over the selected time range" aria-describedby="sht-rh-chart-summary"></canvas>
+      <p class="telemetry-visually-hidden" id="sht-rh-chart-summary">Waiting for humidity readings.</p>
+    </div>
+  </div>
+</article>
+
+<style>
+  .telemetry-card {
+    border: 1px solid var(--border);
+    background: var(--entry);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+  }
+  .telemetry-label {
+    font-size: 0.8rem;
+    opacity: 0.75;
+    margin-bottom: 0.25rem;
+  }
+  .telemetry-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+  .telemetry-sub {
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  .telemetry-note {
+    font-size: 0.78rem;
+    opacity: 0.7;
+    margin-top: 0.15rem;
+  }
+  .telemetry-chart-box {
+    border: 1px solid var(--border);
+    background: var(--entry);
+    border-radius: 10px;
+    padding: 1rem;
+  }
+  .telemetry-chart-box h3 {
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+    font-size: 1rem;
+  }
+  .telemetry-hint {
+    font-size: 0.8rem;
+    opacity: 0.75;
+    margin: -0.4rem 0 0.6rem;
+  }
+  .telemetry-panel-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin: 0.9rem 0 0.25rem;
+  }
+  .telemetry-panel-title:first-of-type {
+    margin-top: 0;
+  }
+  .channel-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 0.5rem;
+  }
+  .channel-cell {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.85rem;
+  }
+  .channel-cell .channel-name {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    opacity: 0.8;
+  }
+  .channel-cell .channel-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 0;
+    border-top: 3px solid currentColor;
+  }
+  .channel-cell .channel-swatch.dashed {
+    border-top-style: dashed;
+  }
+  .channel-cell .channel-temp {
+    font-weight: 700;
+    font-size: 1rem;
+  }
+  .channel-cell.is-open {
+    opacity: 0.5;
+  }
+  .telemetry-btn {
+    border: 1px solid var(--border);
+    background: var(--entry);
+    color: var(--primary);
+    border-radius: 6px;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  .telemetry-btn.active {
+    background: var(--primary);
+    color: var(--theme);
+    border-color: var(--primary);
+  }
+  .telemetry-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+  const API_URL = "https://jannettw.com/api/readings?source=thermistor-logger";
+  const CHANNELS = 16;
+  // Categorical palette (8 hues, fixed order), light and dark steps.
+  // Channels 9-16 reuse the hues with dashed lines.
+  const PALETTE_LIGHT = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+  const PALETTE_DARK = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
+
+  let currentHours = 6;
+  let useFahrenheit = false;
+  let data = { readings: [], latest: null, bucket_s: 60 };
+  const charts = {};
+  const hiddenChannels = new Set(); // legend toggles survive refreshes
+
+  const el = (id) => document.getElementById(id);
+  const statusEl = el("telemetry-status");
+  const unitBtn = el("unit-toggle");
+
+  const isDark = () => document.body.classList.contains("dark");
+  const palette = () => (isDark() ? PALETTE_DARK : PALETTE_LIGHT);
+  const channelColor = (i) => palette()[i % 8];
+  const cssVar = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
+
+  function cToF(c) {
+    return (c * 9) / 5 + 32;
+  }
+  const tempUnit = () => (useFahrenheit ? "°F" : "°C");
+  const toUnit = (c) => (typeof c === "number" ? (useFahrenheit ? cToF(c) : c) : null);
+
+  function formatTemp(c) {
+    if (typeof c !== "number") return "--";
+    return useFahrenheit ? `${cToF(c).toFixed(1)} °F` : `${c.toFixed(2)} °C`;
+  }
+
+  function formatXAxisTick(ts, hours) {
+    const d = new Date(ts * 1000);
+    if (hours <= 24) {
+      return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+    if (hours <= 168) {
+      return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    }
+    if (hours <= 720) {
+      return d.toLocaleDateString([], { month: "short", day: "numeric" });
+    }
+    return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function formatTooltipTimestamp(ts) {
+    return new Date(ts * 1000).toLocaleString([], {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  function formatDateRange(rows) {
+    const first = new Date(rows[0].ts * 1000);
+    const last = new Date(rows[rows.length - 1].ts * 1000);
+    const dateOptions = { weekday: "short", month: "short", day: "numeric" };
+    const firstLabel = first.toLocaleDateString([], dateOptions);
+    const lastLabel = last.toLocaleDateString([], dateOptions);
+    const sameDay =
+      first.getFullYear() === last.getFullYear() &&
+      first.getMonth() === last.getMonth() &&
+      first.getDate() === last.getDate();
+    if (sameDay) return `${firstLabel}, ${first.getFullYear()}`;
+    if (first.getFullYear() !== last.getFullYear()) {
+      return `${firstLabel}, ${first.getFullYear()} – ${lastLabel}, ${last.getFullYear()}`;
+    }
+    return `${firstLabel} – ${lastLabel}, ${last.getFullYear()}`;
+  }
+
+  function formatAge(ts) {
+    const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+    if (s < 90) return "just now";
+    if (s < 5400) return `${Math.round(s / 60)} min ago`;
+    if (s < 172800) return `${Math.round(s / 3600)} h ago`;
+    return `${Math.round(s / 86400)} days ago`;
+  }
+
+  // Readings arrive already averaged into time buckets by the server. Where
+  // the device was offline, insert an empty point so lines break instead of
+  // bridging the gap.
+  function withGaps(rows, bucketS) {
+    const out = [];
+    const maxGap = Math.max(3 * bucketS, 20 * 60); // uploads come every 15 min
+    for (let i = 0; i < rows.length; i++) {
+      if (i > 0 && rows[i].ts - rows[i - 1].ts > maxGap) {
+        out.push({ ts: Math.round((rows[i].ts + rows[i - 1].ts) / 2), gap: true });
+      }
+      out.push(rows[i]);
+    }
+    return out;
+  }
+
+  function axisColors() {
+    return { grid: cssVar("--border") || "rgba(128,128,128,0.2)", text: cssVar("--secondary") || "#666" };
+  }
+
+  function xAxisOptions(plotted, showTitle) {
+    const showDateTitle = showTitle && currentHours <= 24;
+    const c = axisColors();
+    return {
+      ticks: {
+        maxTicksLimit: window.innerWidth <= 480 ? 4 : 8,
+        maxRotation: 0,
+        minRotation: 0,
+        color: c.text,
+      },
+      grid: { color: c.grid },
+      title: {
+        display: showDateTitle,
+        text: showDateTitle ? formatDateRange(plotted) : "",
+        padding: { top: 8 },
+        color: c.text,
+      },
+    };
+  }
+
+  function yAxisOptions(title, fixedWidth) {
+    const c = axisColors();
+    return {
+      // Stacked panels share one time axis: equal label widths keep them aligned.
+      afterFit: fixedWidth ? (scale) => { scale.width = fixedWidth; } : undefined,
+      ticks: { color: c.text },
+      grid: { color: c.grid },
+      title: { display: Boolean(title), text: title, color: c.text },
+    };
+  }
+
+  function tooltipOptions(plotted, valueFormat) {
+    return {
+      mode: "index",
+      intersect: false,
+      callbacks: {
+        title(items) {
+          return formatTooltipTimestamp(plotted[items[0].dataIndex].ts);
+        },
+        label(item) {
+          if (item.parsed.y === null) return null;
+          return `${item.dataset.label}: ${valueFormat(item.parsed.y)}`;
+        },
+      },
+    };
+  }
+
+  function describeRange(values, format, latestValue, latestTs) {
+    const v = values.filter((x) => typeof x === "number");
+    if (!v.length) return "No readings in this time range.";
+    return `Values ranged from ${format(Math.min(...v))} to ${format(Math.max(...v))}. Latest: ${format(latestValue)} at ${formatTooltipTimestamp(latestTs)}.`;
+  }
+
+  function destroyCharts() {
+    for (const key of Object.keys(charts)) {
+      charts[key].destroy();
+      delete charts[key];
+    }
+  }
+
+  function renderCards() {
+    const latest = data.latest;
+    if (!latest) {
+      ["latest-batt", "latest-sht-temp", "latest-sht-rh", "latest-rssi"].forEach((id) => (el(id).textContent = "--"));
+      el("latest-batt-pct").innerHTML = "&nbsp;";
+      el("latest-time").textContent = "No data yet";
+      el("latest-age").innerHTML = "&nbsp;";
+      return;
+    }
+    if (typeof latest.batt_v === "number") {
+      el("latest-batt").textContent = `${latest.batt_v.toFixed(3)} V`;
+      el("latest-batt-pct").textContent = typeof latest.batt_pct === "number" ? `~${latest.batt_pct}% charge` : "";
+    } else {
+      el("latest-batt").textContent = "--";
+      el("latest-batt-pct").textContent = "no battery (USB power)";
+    }
+    el("latest-sht-temp").textContent = formatTemp(latest.sht_temp_c);
+    el("latest-sht-rh").textContent = typeof latest.sht_rh === "number" ? `${latest.sht_rh.toFixed(1)}%` : "--";
+    el("latest-rssi").textContent = typeof latest.rssi === "number" ? `${latest.rssi} dBm` : "--";
+    const latestDate = new Date(latest.ts * 1000);
+    el("latest-time").textContent = latestDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    el("latest-age").textContent = `${latestDate.toLocaleDateString([], { month: "short", day: "numeric" })} · ${formatAge(latest.ts)}`;
+  }
+
+  // Latest value of every channel; doubles as the text view of the chart.
+  function renderChannelGrid() {
+    const grid = el("channel-grid");
+    grid.replaceChildren();
+    const latest = data.latest;
+    for (let i = 0; i < CHANNELS; i++) {
+      const value = latest ? latest[`t${i + 1}`] : null;
+      const cell = document.createElement("div");
+      cell.className = "channel-cell" + (typeof value === "number" ? "" : " is-open");
+      cell.setAttribute("role", "listitem");
+      const name = document.createElement("div");
+      name.className = "channel-name";
+      const swatch = document.createElement("span");
+      swatch.className = "channel-swatch" + (i >= 8 ? " dashed" : "");
+      swatch.style.color = channelColor(i);
+      swatch.setAttribute("aria-hidden", "true");
+      name.append(swatch, `T${i + 1}`);
+      const temp = document.createElement("div");
+      temp.className = "channel-temp";
+      temp.textContent = typeof value === "number" ? formatTemp(value) : latest ? "open" : "--";
+      cell.append(name, temp);
+      grid.append(cell);
+    }
+  }
+
+  function lineDataset(label, values, color, dashed, pointCount) {
+    return {
+      label,
+      data: values,
+      borderColor: color,
+      backgroundColor: color,
+      borderWidth: 2,
+      borderDash: dashed ? [6, 4] : [],
+      pointRadius: pointCount > 120 ? 0 : 2,
+      pointHoverRadius: 4,
+      tension: 0.25,
+      spanGaps: false,
+    };
+  }
+
+  function renderCharts() {
+    destroyCharts();
+    const rows = data.readings || [];
+    if (!rows.length) {
+      el("channel-chart-summary").textContent = "No thermistor readings are available for this time range.";
+      el("batt-chart-summary").textContent = "No battery readings are available for this time range.";
+      el("sht-temp-chart-summary").textContent = "No SHT40 temperature readings are available for this time range.";
+      el("sht-rh-chart-summary").textContent = "No humidity readings are available for this time range.";
+      return;
+    }
+
+    const plotted = withGaps(rows, data.bucket_s || 60);
+    const labels = plotted.map((r) => formatXAxisTick(r.ts, currentHours));
+    const last = rows[rows.length - 1];
+    const unit = tempUnit();
+    const fmtTemp = (v) => `${v.toFixed(useFahrenheit ? 1 : 2)} ${unit}`;
+
+    // ---- Thermistor channels: only those with data in this range ----
+    const datasets = [];
+    const summaries = [];
+    for (let i = 0; i < CHANNELS; i++) {
+      const key = `t${i + 1}`;
+      if (!rows.some((r) => typeof r[key] === "number")) continue;
+      const values = plotted.map((r) => (r.gap ? null : toUnit(r[key])));
+      const ds = lineDataset(`T${i + 1}`, values, channelColor(i), i >= 8, plotted.length);
+      ds.hidden = hiddenChannels.has(i + 1);
+      ds.channel = i + 1;
+      datasets.push(ds);
+      const nums = values.filter((v) => typeof v === "number");
+      summaries.push(`T${i + 1} ${fmtTemp(Math.min(...nums))} to ${fmtTemp(Math.max(...nums))}`);
+    }
+    el("channel-chart-summary").textContent = datasets.length
+      ? `Ranges over this period: ${summaries.join("; ")}.`
+      : "No thermistor channel had a probe connected during this time range.";
+
+    charts.channels = new Chart(el("channelChart").getContext("2d"), {
+      type: "line",
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: {
+            display: datasets.length > 0,
+            position: "bottom",
+            labels: {
+              color: axisColors().text,
+              usePointStyle: true,
+              pointStyle: "line",
+              boxWidth: 24,
+              generateLabels(chart) {
+                const items = Chart.defaults.plugins.legend.labels.generateLabels(chart);
+                items.forEach((item) => {
+                  item.lineDash = chart.data.datasets[item.datasetIndex].borderDash;
+                  item.lineWidth = 3;
+                });
+                return items;
+              },
+            },
+            onClick(e, item, legend) {
+              Chart.defaults.plugins.legend.onClick.call(this, e, item, legend);
+              const ch = legend.chart.data.datasets[item.datasetIndex].channel;
+              if (legend.chart.isDatasetVisible(item.datasetIndex)) hiddenChannels.delete(ch);
+              else hiddenChannels.add(ch);
+            },
+          },
+          tooltip: tooltipOptions(plotted, fmtTemp),
+        },
+        scales: {
+          x: xAxisOptions(plotted, true),
+          y: yAxisOptions(`Temperature (${unit})`),
+        },
+      },
+    });
+
+    // ---- Battery + SHT40: three panels on one shared time axis ----
+    const panel = (canvasId, label, values, color, format, showDate) =>
+      new Chart(el(canvasId).getContext("2d"), {
+        type: "line",
+        data: { labels, datasets: [lineDataset(label, values, color, false, plotted.length)] },
+        options: {
+          responsive: true,
+          animation: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { display: false }, tooltip: tooltipOptions(plotted, format) },
+          scales: {
+            x: { ...xAxisOptions(plotted, showDate), ticks: { ...xAxisOptions(plotted, showDate).ticks, display: showDate } },
+            y: yAxisOptions("", 52),
+          },
+        },
+      });
+
+    const pal = palette();
+    const batt = plotted.map((r) => (r.gap || typeof r.batt_v !== "number" ? null : r.batt_v));
+    const shtT = plotted.map((r) => (r.gap ? null : toUnit(r.sht_temp_c)));
+    const shtRh = plotted.map((r) => (r.gap || typeof r.sht_rh !== "number" ? null : r.sht_rh));
+    const fmtV = (v) => `${v.toFixed(3)} V`;
+    const fmtRh = (v) => `${v.toFixed(1)}% RH`;
+
+    el("sht-temp-title").textContent = `SHT40 temperature (${unit})`;
+    charts.batt = panel("battChart", "Battery", batt, pal[0], fmtV, false);
+    charts.shtT = panel("shtTempChart", "SHT40 temperature", shtT, pal[1], fmtTemp, false);
+    charts.shtRh = panel("shtRhChart", "SHT40 humidity", shtRh, pal[2], fmtRh, true);
+
+    el("batt-chart-summary").textContent = describeRange(batt, fmtV, last.batt_v, last.ts);
+    el("sht-temp-chart-summary").textContent = describeRange(shtT, fmtTemp, toUnit(last.sht_temp_c), last.ts);
+    el("sht-rh-chart-summary").textContent = describeRange(shtRh, fmtRh, last.sht_rh, last.ts);
+  }
+
+  function renderAll() {
+    renderCards();
+    renderChannelGrid();
+    renderCharts();
+  }
+
+  async function loadReadings(hours) {
+    currentHours = hours;
+    statusEl.textContent = "Updating...";
+    try {
+      const res = await fetch(`${API_URL}&hours=${hours}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      data = {
+        readings: Array.isArray(body.readings) ? body.readings : [],
+        latest: body.latest || null,
+        bucket_s: Number(body.bucket_s) || 60,
+      };
+      renderAll();
+      const samples = data.readings.reduce((sum, r) => sum + (r.n || 1), 0);
+      statusEl.textContent = `Live • ${samples} samples`;
+    } catch (err) {
+      statusEl.textContent = `Fetch error: ${err.message}`;
+    }
+  }
+
+  const rangeButtons = document.querySelectorAll("#range-buttons button");
+  rangeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      rangeButtons.forEach((button) => {
+        const selected = button === btn;
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-pressed", String(selected));
+      });
+      loadReadings(Number(btn.dataset.hours));
+    });
+  });
+
+  unitBtn.addEventListener("click", () => {
+    useFahrenheit = !useFahrenheit;
+    unitBtn.textContent = useFahrenheit ? "Show °C" : "Show °F";
+    unitBtn.setAttribute("aria-label", `Switch to ${useFahrenheit ? "Celsius" : "Fahrenheit"}`);
+    renderAll();
+  });
+
+  // Re-colour when the site's light/dark toggle changes.
+  new MutationObserver(() => renderAll()).observe(document.body, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+
+  loadReadings(currentHours);
+  setInterval(() => loadReadings(currentHours), 60000);
+})();
+</script>
+{{ end }}
