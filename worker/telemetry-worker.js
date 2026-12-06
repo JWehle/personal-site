@@ -7,7 +7,12 @@
 // Devices:
 //   - Home ESP32 (temperature / humidity): table `readings`. Unchanged.
 //   - 16-channel thermistor logger: table `logger_readings`
-//     (see worker/schema-thermistor-logger.sql). It uses the same two URLs,
+//     (see worker/schema-thermistor-logger.sql; one statement per line, no
+//     comments, because the D1 dashboard console rejects those). Columns:
+//     boot = random id picked at power-on, seq = sample counter since then,
+//     ts = server time minus the sample's age, t1..t16 = channel temps (NULL
+//     when open), batt_v NULL without a battery, rssi = RSSI of the upload.
+//     It uses the same two URLs,
 //     so no new routes or WAF rules are needed:
 //       POST /api/ingest   with {"kind":"thermistor-logger", ...}
 //       GET  /api/readings?source=thermistor-logger&hours=N
