@@ -194,6 +194,22 @@ async function ingestLogger(body, env, json) {
   }
   const results = await env.DB.batch(statements);
   const inserted = results.reduce((sum, r) => sum + (r.meta?.changes || 0), 0);
+
+  // Device health counters (resets, brownouts, upload failures...) go on the
+  // newest row of the batch. Needs the `diag` column; if it isn't there yet,
+  // skip it rather than failing the upload.
+  if (body.diag && typeof body.diag === "object") {
+    const newest = rows.reduce((a, b) => (b[2] > a[2] ? b : a));
+    try {
+      await env.DB.prepare(
+        "UPDATE logger_readings SET diag = ?1 WHERE device_id = ?2 AND boot = ?3 AND seq = ?4"
+      )
+        .bind(JSON.stringify(body.diag).slice(0, 1000), deviceId, boot, newest[2])
+        .run();
+    } catch {
+      // column missing: run the ALTER TABLE in schema-thermistor-logger.sql
+    }
+  }
   return json({ ok: true, received: rows.length, inserted });
 }
 

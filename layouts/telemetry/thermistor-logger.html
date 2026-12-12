@@ -51,6 +51,8 @@
       </div>
     </div>
 
+    <p class="telemetry-hint" id="device-health" style="margin:0 0 1rem;"></p>
+
     <div class="telemetry-chart-box" style="margin-bottom:1.5rem;">
       <h3>Latest Channel Readings</h3>
       <div id="channel-grid" class="channel-grid" role="list" aria-label="Latest temperature of each thermistor channel"></div>
@@ -375,6 +377,32 @@
     el("latest-age").textContent = `${latestDate.toLocaleDateString([], { month: "short", day: "numeric" })} · ${formatAge(latest.ts)}`;
   }
 
+  // Health counters the device sends with each upload (see firmware diag.h).
+  const RESET_NAMES = { 0: "unknown", 1: "power-on", 2: "external pin", 3: "software", 4: "crash", 5: "interrupt watchdog", 6: "task watchdog", 7: "watchdog", 9: "brownout", 11: "USB", 12: "JTAG", 14: "power glitch", 15: "CPU lockup" };
+  function renderHealth() {
+    const out = el("device-health");
+    let d = null;
+    try {
+      d = data.latest && data.latest.diag ? JSON.parse(data.latest.diag) : null;
+    } catch {
+      d = null;
+    }
+    if (!d) {
+      out.textContent = "";
+      return;
+    }
+    const parts = [
+      `last reset: ${RESET_NAMES[d.rr] || `code ${d.rr}`}`,
+      `brownouts: ${d.bo}`,
+      `watchdog resets: ${d.wdt}`,
+      `crashes: ${d.pan}`,
+    ];
+    if (d.fails) parts.push(`failed uploads in a row: ${d.fails}`);
+    if (d.bvl) parts.push(`battery during Wi-Fi: ${(d.bvl / 1000).toFixed(3)} V`);
+    if (d.drop) parts.push(`samples dropped: ${d.drop}`);
+    out.textContent = `Device health (since power-on): ${parts.join(" · ")}`;
+  }
+
   // Latest value of every channel; doubles as the text view of the chart.
   function renderChannelGrid() {
     const grid = el("channel-grid");
@@ -527,6 +555,7 @@
 
   function renderAll() {
     renderCards();
+    renderHealth();
     renderChannelGrid();
     renderCharts();
   }
